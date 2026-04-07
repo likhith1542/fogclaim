@@ -195,14 +195,14 @@ function connect() {
                                 : "online"
                             : "offline";
                         const me = p.id === myId ? " (you)" : "";
-                        const wins =
+                        const rw =
                             data.wins && typeof data.wins[p.id] === "number"
-                                ? ` • ${data.wins[p.id]}W`
-                                : "";
+                                ? data.wins[p.id]
+                                : 0;
                         return `<div class="playerRow">
   <div class="playerDot" style="background:${p.color || "#777"}"></div>
-  <div class="playerName">${(p.name || "Player") + me}${wins}</div>
-  <div class="playerTag">${tag}</div>
+  <div class="playerName">${(p.name || "Player") + me}</div>
+  <div class="playerTag">${rw > 0 ? rw + (rw === 1 ? " win" : " wins") : ""} ${tag}</div>
 </div>`;
                     })
                     .join("");
@@ -235,6 +235,7 @@ function connect() {
             }
 
             if (playerList && Array.isArray(data.players)) {
+                const roundWins = data.wins || {};
                 playerList.innerHTML = data.players
                     .map((p) => {
                         const tag =
@@ -244,14 +245,17 @@ function connect() {
                                   ? "dead"
                                   : "alive";
                         const me = p.id === myId ? " (you)" : "";
-                        const wins =
-                            data.wins && typeof data.wins[p.id] === "number"
-                                ? ` • ${data.wins[p.id]}W`
-                                : "";
+                        const rw =
+                            typeof roundWins[p.id] === "number"
+                                ? roundWins[p.id]
+                                : 0;
+                        const rwLabel =
+                            rw === 1 ? "1 round win" : `${rw} round wins`;
                         return `<div class="playerRow">
   <div class="playerDot" style="background:${p.color || "#777"}"></div>
-  <div class="playerName">${(p.name || "Player") + me}${wins}</div>
-  <div class="playerTag">${tag}</div>
+  <div class="playerName">${(p.name || "Player") + me}</div>
+  <div class="playerTag" style="color:rgba(255,255,255,0.5)">${rwLabel}</div>
+  <div class="playerTag" style="margin-left:4px">${tag}</div>
 </div>`;
                     })
                     .join("");
@@ -262,9 +266,9 @@ function connect() {
             if (hud) hud.style.display = "none";
             showRulesPanel(false);
             if (Array.isArray(data.players)) {
-                const wins = data.wins || {};
+                const roundWins = data.wins || {};
                 const sorted = [...data.players].sort(
-                    (a, b) => (wins[b.id] || 0) - (wins[a.id] || 0),
+                    (a, b) => (roundWins[b.id] || 0) - (roundWins[a.id] || 0),
                 );
                 const rows = sorted
                     .map((p) => {
@@ -272,11 +276,14 @@ function connect() {
                         const tag = isWinner
                             ? `<span class="resultTagWin">WIN</span>`
                             : `<span class="resultTagLose">LOSE</span>`;
-                        const w =
-                            typeof wins[p.id] === "number" ? wins[p.id] : 0;
+                        const rw =
+                            typeof roundWins[p.id] === "number"
+                                ? roundWins[p.id]
+                                : 0;
                         return `<div class="resultRow" style="${isWinner ? "border-color:rgba(46,204,113,0.35);background:rgba(46,204,113,0.07)" : ""}">
   <div class="playerDot" style="background:${p.color || "#777"}"></div>
-  <div class="playerName">${p.name} • ${w}W</div>
+  <div class="playerName">${p.name}</div>
+  <div style="margin-left:auto;font-size:11px;color:rgba(255,255,255,0.5);margin-right:10px">${rw} round win${rw !== 1 ? "s" : ""}</div>
   ${tag}
 </div>`;
                     })
@@ -292,17 +299,23 @@ function connect() {
             }
         } else if (data.type === "finished") {
             currentStatus = "menu";
-            // Show waitScreen for match-complete summary; lobby shown AFTER overlay is dismissed
             waitScreen.style.display = "flex";
             lobbyDiv.style.display = "none";
-            if (waitTitle) waitTitle.innerText = "Match Complete 🏆";
+            if (hud) hud.style.display = "none";
+            showRulesPanel(false);
+
+            const wins = data.wins || {};
+            const maxWins = Math.max(0, ...Object.values(wins));
+            const hasRealWinner = maxWins >= 1;
+
+            if (waitTitle)
+                waitTitle.innerText = hasRealWinner
+                    ? "Match Complete 🏆"
+                    : "Match Over";
             if (waitMeta)
                 waitMeta.innerText = `Best of ${data.roundsTotal || "?"} • Room closes soon`;
+
             if (playerList && Array.isArray(data.players)) {
-                const wins = data.wins || {};
-                const maxWins = Math.max(
-                    ...data.players.map((p) => wins[p.id] || 0),
-                );
                 const sorted = [...data.players].sort(
                     (a, b) => (wins[b.id] || 0) - (wins[a.id] || 0),
                 );
@@ -310,31 +323,30 @@ function connect() {
                     .map((p) => {
                         const w =
                             typeof wins[p.id] === "number" ? wins[p.id] : 0;
-                        const isChamp = w === maxWins;
-                        const tag = isChamp ? "champion 🏆" : "loser";
+                        const isChamp = hasRealWinner && w === maxWins;
+                        const tag = isChamp
+                            ? "champion 🏆"
+                            : w > 0
+                              ? `${w} win${w !== 1 ? "s" : ""}`
+                              : "—";
                         const me = p.id === myId ? " (you)" : "";
                         return `<div class="playerRow">
   <div class="playerDot" style="background:${p.color || "#777"}"></div>
-  <div class="playerName">${(p.name || "Player") + me} • ${w}W</div>
+  <div class="playerName">${(p.name || "Player") + me}</div>
   <div class="playerTag">${tag}</div>
 </div>`;
                     })
                     .join("");
             }
+
             if (countdownDiv && typeof data.delete_ms === "number") {
                 startCountdown(data.delete_ms, "Room deletes in ");
             }
-            if (hud) hud.style.display = "none";
-            showRulesPanel(false);
-            if (Array.isArray(data.players)) {
-                const wins = data.wins || {};
-                const maxWins = Math.max(
-                    ...data.players.map((p) => wins[p.id] || 0),
-                );
+
+            if (hasRealWinner && Array.isArray(data.players)) {
                 const sorted = [...data.players].sort(
                     (a, b) => (wins[b.id] || 0) - (wins[a.id] || 0),
                 );
-                // All players tied at top wins are co-champions
                 const champions = sorted.filter(
                     (p) => (wins[p.id] || 0) === maxWins,
                 );
@@ -349,23 +361,28 @@ function connect() {
                             : `<span class="resultTagLose">GG</span>`;
                         return `<div class="resultRow">
   <div class="playerDot" style="background:${p.color || "#777"}"></div>
-  <div class="playerName">${p.name} • ${w}W</div>
+  <div class="playerName">${p.name} · ${w} win${w !== 1 ? "s" : ""}</div>
   ${tag}
 </div>`;
                     })
                     .join("");
-                const overlayDuration = 6000; // longer for match end
+                const overlayDuration = 6000;
                 showRoundOverlay(
                     `🏆 Match winner: ${champNames}`,
                     `Room will delete shortly`,
                     rows,
                     overlayDuration,
                 );
-                // After overlay, show lobby so they can create a new game
                 setTimeout(() => {
                     waitScreen.style.display = "none";
                     lobbyDiv.style.display = "block";
                 }, overlayDuration + 500);
+            } else {
+                // No real winner — just return to lobby after a short delay
+                setTimeout(() => {
+                    waitScreen.style.display = "none";
+                    lobbyDiv.style.display = "block";
+                }, 3000);
             }
         } else if (data.type === "state") {
             waitScreen.style.display = "none";
@@ -533,8 +550,8 @@ function renderScoreboard() {
             const me = p.id === myId ? " (you)" : "";
             const w = typeof wins[p.id] === "number" ? wins[p.id] : 0;
             const stat = p.dead
-                ? `☠ ${w}W`
-                : `${counts.get(p.id) || 0}t · ${w}W`;
+                ? `☠ ${w > 0 ? w + "W" : ""}`
+                : `${counts.get(p.id) || 0} tiles${w > 0 ? " · " + w + "W" : ""}`;
             return `<div class="scoreRow" style="${p.dead ? "opacity:0.45" : ""}">
   <div class="playerDot" style="background:${p.color};width:8px;height:8px;border-radius:50%;flex:0 0 auto"></div>
   <div class="scoreName">${p.name}${me}</div>
